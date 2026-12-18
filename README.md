@@ -1,6 +1,8 @@
-﻿# Obsidian OS
+﻿![Obsidian OS preview](example.png)
 
-A long-term, multi-phase operating system written in **Rust and C**, built natively on **Windows**.
+# Obsidian OS
+
+A operating system built with Rust and C for simple usage.
 
 ## Vision
 Obsidian OS is a modular hobby/research OS with:
@@ -23,11 +25,8 @@ Obsidian OS is a modular hobby/research OS with:
 - `iso/` — ISO staging tree
 - `docs/` — architecture, ABI notes, roadmap
 
-## Milestones
-1. **M1 (current target):** Multi-folder repo, Windows-native Rust/C toolchain, GRUB boot, linear framebuffer console/drawing, bootable ISO.
-2. **M2:** PMM/VMM, heap, interrupts, scheduler, syscalls, VFS, shell with `omake`.
-3. **M3:** `libobsidian`, userland execution, `koblem` (`sudo koblem install -P <package>`).
-4. **M4:** Input, compositor/WM, themeable Windows/Linux-like DE, full ISO.
+## Status
+1. Currently in development adding syscalls, sysroot more ports and the Openmature W1 window manager.
 
 ## Build (Windows, native)
 See `docs/build-windows.md` for tool prerequisites and commands.
@@ -39,5 +38,4 @@ powershell -ExecutionPolicy Bypass -File .\tools\iso.ps1
 powershell -ExecutionPolicy Bypass -File .\tools\run-qemu.ps1
 ```
 
-## Status
-Milestone 1 scaffold in progress. This repository is intentionally structured as a real multi-folder OS codebase from day one.
+
