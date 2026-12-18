@@ -1,0 +1,13 @@
+name = "zlib"
+version = "1.3.1"
+source = "https://github.com/madler/zlib/releases/download/v1.3.1/zlib-1.3.1.tar.gz"
+build = "make"
+depends = []
+
+[configure]
+kind = "configure"
+args = ["--static"]
+
+[notes]
+purpose = "Validate C cross-compile, file I/O, basic libc/syscall surface"
+

@@ -1,0 +1,9 @@
+name = "coreutils"
+version = "0.2.0"
+summary = "Obsidian core utilities"
+license = "MIT"
+arch = "x86_64"
+
+[build]
+type = "userland-rust"
+source = "userland/coreutils"

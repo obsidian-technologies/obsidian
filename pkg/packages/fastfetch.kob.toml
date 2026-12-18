@@ -1,0 +1,12 @@
+name = "fastfetch"
+version = "0.1.0"
+summary = "System info tool (planned port)"
+license = "MIT"
+arch = "x86_64"
+
+[build]
+type = "userland-rust"
+source = "ports/fastfetch"
+
+[install]
+bin = ["fastfetch"]

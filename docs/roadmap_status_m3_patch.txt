@@ -1,0 +1,33 @@
+## Milestone 1 - Bootable Foundation (this repo state target)
+- [x] Real multi-folder OS layout
+- [x] Windows-native PowerShell build scripts
+- [x] GRUB Multiboot2 boot path
+- [x] x86_64 long-mode entry stub
+- [x] Rust kernel + C ABI helper linked together
+- [x] Linear framebuffer console + basic drawing
+- [x] Bootable ISO generation
+
+## Milestone 2 - Core Kernel
+- [x] Physical memory manager (bootstrap bitmap / freelist seed)
+- [x] Virtual memory manager (identity-mapped bootstrap page tables; higher-half WIP)
+- [x] Kernel heap allocator (bump allocator + sbrk)
+- [x] GDT/IDT, exceptions, IRQs
+- [x] Timer + scheduler foundation (PIT + cooperative round-robin)
+- [x] Syscall interface (int 0x80 bootstrap ABI)
+- [x] VFS + ramfs/initramfs
+- [x] Shell command: `omake <path>`
+- [x] Boot diagnostics checklist (`[OK]/[FAIL]`) with driver/service status
+
+## Milestone 3 - Userland & Packages
+- [x] `libobsidian` (Rust + C API bootstrap stubs)
+- [~] Userland shell/coreutils/koblem source trees in place (running via kernel bootstrap until ELF loader is ready)
+- [ ] ELF userland loader / process model
+- [ ] Coreutils fully running in userland
+- [ ] `koblem` package manager as real userland binary (`sudo koblem install -P fastfetch`)
+
+## Milestone 4 - GUI / DE
+- [ ] Keyboard/mouse drivers (full input stack)
+- [ ] Compositor + window manager
+- [ ] Desktop environment (taskbar/panel/launcher)
+- [ ] Switchable Windows-like and Linux-like themes
+- [ ] Polished ISO

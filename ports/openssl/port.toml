@@ -1,0 +1,12 @@
+name = "openssl"
+version = "3.3.1"
+source = "https://www.openssl.org/source/openssl-3.3.1.tar.gz"
+build = "perl-configure"
+depends = ["zlib"]
+
+[configure]
+kind = "openssl"
+args = ["no-shared", "no-tests", "no-ui-console"]
+
+[notes]
+purpose = "Crypto/TLS backend for curl/git; needs entropy/time/socket plumbing"

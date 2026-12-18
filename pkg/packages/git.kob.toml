@@ -1,0 +1,10 @@
+name = "git"
+version = "2.46.0"
+summary = "git SCM (port)"
+license = "GPL-2.0-only"
+arch = "x86_64"
+depends = ["zlib", "openssl", "curl"]
+
+[build]
+type = "make"
+source = "https://www.kernel.org/pub/software/scm/git/git-2.46.0.tar.gz"

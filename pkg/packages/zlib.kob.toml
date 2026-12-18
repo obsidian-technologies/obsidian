@@ -1,0 +1,11 @@
+name = "zlib"
+version = "1.3.1"
+summary = "zlib compression library (port)"
+license = "zlib"
+arch = "x86_64"
+depends = []
+
+[build]
+type = "autoconf-make"
+source = "https://github.com/madler/zlib/releases/download/v1.3.1/zlib-1.3.1.tar.gz"
+

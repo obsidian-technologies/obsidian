@@ -1,0 +1,10 @@
+name = "curl"
+version = "8.9.1"
+summary = "curl HTTP(S) client (port)"
+license = "curl"
+arch = "x86_64"
+depends = ["zlib", "openssl"]
+
+[build]
+type = "cmake"
+source = "https://curl.se/download/curl-8.9.1.tar.gz"

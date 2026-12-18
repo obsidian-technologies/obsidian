@@ -1,0 +1,23 @@
+﻿[package]
+name = "obsidian-kernel"
+version = "0.1.0"
+edition = "2021"
+authors = ["Obsidian OS Contributors"]
+
+[lib]
+name = "obsidian_kernel"
+path = "src/lib.rs"
+crate-type = ["staticlib"]
+
+[profile.dev]
+panic = "abort"
+
+[profile.release]
+panic = "abort"
+lto = false
+codegen-units = 1
+opt-level = 2
+debug = true
+
+[dependencies]
+# M1: no external dependencies (keeps Windows-native builds simple/reproducible).

@@ -1,0 +1,12 @@
+name = "curl"
+version = "8.9.1"
+source = "https://curl.se/download/curl-8.9.1.tar.gz"
+build = "cmake"
+depends = ["zlib", "openssl"]
+
+[configure]
+kind = "cmake"
+args = ["-DBUILD_SHARED_LIBS=OFF", "-DCURL_USE_OPENSSL=ON", "-DHTTP_ONLY=OFF", "-DBUILD_TESTING=OFF"]
+
+[notes]
+purpose = "HTTPS transport for git clone; requires sockets/DNS/TLS"

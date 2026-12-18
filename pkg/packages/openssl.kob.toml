@@ -1,0 +1,10 @@
+name = "openssl"
+version = "3.3.1"
+summary = "OpenSSL crypto/TLS (port)"
+license = "Apache-2.0"
+arch = "x86_64"
+depends = ["zlib"]
+
+[build]
+type = "openssl-configure-make"
+source = "https://www.openssl.org/source/openssl-3.3.1.tar.gz"
