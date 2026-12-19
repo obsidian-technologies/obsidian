@@ -116,7 +116,13 @@ fn execute_line(line: &[u8], cwd_mut: &mut usize) {
         b"gfxinfo" => cmd_gfxinfo(),
         b"gfxdemo" => cmd_gfxdemo(),
         b"drivers" => cmd_drivers(),
-        b"version" => { console::print_line("Obsidian OS v0.2.0-m2 (Rust + C)"); }
+        b"pci" => cmd_pci(),
+        b"net" | b"netstat" => crate::drivers::net::print_status(),
+        b"desktop" | b"wm" => {
+            crate::gui_desktop::run();
+            console::clear();
+        }
+        b"version" => { console::print_line("Obsidian OS v0.4.0-m4-dev (Rust + C)"); }
         b"panic" => { panic!("manual panic requested from shell"); }
         _ => {
             console::print("unknown command: ");
@@ -157,6 +163,9 @@ fn cmd_help() {
     console::print_line("  gfxinfo              Show framebuffer info");
     console::print_line("  gfxdemo              Draw framebuffer demo (real FB)");
     console::print_line("  drivers              Show driver status");
+    console::print_line("  pci                  List enumerated PCI devices");
+    console::print_line("  net / netstat        Show PCI NIC/Wi-Fi discovery status");
+    console::print_line("  desktop / wm         Launch framebuffer WM/desktop (Esc/F1 to exit)");
     console::print_line("  version / panic      Version / debug panic");
 }
 
@@ -404,6 +413,20 @@ fn cmd_drivers() {
     crate::drivers::registry::print_status();
 }
 
+fn cmd_pci() {
+    let count = crate::drivers::pci::count();
+    console::print("PCI devices: "); print_u32(count as u32); console::print_line("");
+    for i in 0..count {
+        let Some(d) = crate::drivers::pci::get(i) else { continue };
+        console::print("  "); print_u32(d.bus as u32); console::print(":"); print_u32(d.slot as u32);
+        console::print("."); print_u32(d.func as u32);
+        console::print("  vendor=0x"); print_hex(d.vendor_id as u64);
+        console::print(" device=0x"); print_hex(d.device_id as u64);
+        console::print("  "); console::print_line(crate::drivers::pci::class_name(d.class, d.subclass));
+    }
+    if count == 0 { console::print_line("  (no devices enumerated)"); }
+}
+
 fn split_parent(path: &[u8]) -> (&[u8], &[u8]) {
     let mut last_slash: Option<usize> = None;
     let mut i = 0;
@@ -464,13 +487,14 @@ fn cmd_uname() {
 }
 
 fn cmd_ports(_args: &[u8]) {
-    console::print_line("Port manifests (koblem source-of-truth):");
-    console::print_line("  1. zlib      1.3.1   (configure+make)");
-    console::print_line("  2. fastfetch 2.0.0   (cmake, depends: zlib)");
-    console::print_line("  3. openssl   3.3.1   (Configure+make, depends: zlib)");
-    console::print_line("  4. curl      8.9.1   (cmake, depends: zlib,openssl)");
-    console::print_line("  5. git       2.46.0  (make, depends: zlib,openssl,curl)");
-    console::print_line("Use: koblem ports | koblem info fastfetch | koblem install -P fastfetch");
+    console::print_line("Ports (koblem source-of-truth):");
+    console::print_line("  1. zlib      1.3.1   [upstream core]  exec /bin/zlib-test");
+    console::print_line("  2. fastfetch 2.0.0   [native frontend, upstream pending]");
+    console::print_line("  3. openssl   3.3.1   [bootstrap probe, upstream pending]");
+    console::print_line("  4. curl      8.9.1   [bootstrap probe; no sockets/DNS/TLS yet]");
+    console::print_line("  5. git       2.46.0  [git-lite; network clone pending]");
+    console::print_line("Use: koblem ports | koblem source zlib | koblem install -P zlib");
+    console::print_line("Host source build: powershell -ExecutionPolicy Bypass -File .\\tools\\koblem-source.ps1 -Name zlib -Fetch -Build -Install");
 }
 
 fn cmd_fastfetch() {

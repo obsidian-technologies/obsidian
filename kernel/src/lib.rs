@@ -19,6 +19,10 @@ pub mod bootlog;
 pub mod shell;
 pub mod pkg;
 
+// M4 GUI sources live in the top-level gui/ folder.
+#[path = "../../gui/src/desktop.rs"]
+pub mod gui_desktop;
+
 use core::ffi::c_char;
 
 extern "C" {
@@ -98,9 +102,14 @@ pub extern "C" fn kmain(mb_info_addr: u64) -> ! {
     let serial_ok = console::serial_enabled();
     bootlog::check("Serial driver (COM1)", serial_ok, || { console::print(" debug console"); });
     let pci_ok = drivers::pci::init();
-    bootlog::check("PCI bus driver", pci_ok, || { console::print(" stub (enumeration pending)"); });
+    bootlog::check("PCI bus driver", pci_ok, || {
+        console::print(" config-space scan, devices=");
+        print_u32(drivers::pci::count() as u32);
+    });
     let mouse_ok = drivers::mouse::init();
-    bootlog::check("Mouse driver (PS/2)", mouse_ok, || { console::print(" stub (IRQ12 pending)"); });
+    bootlog::check("Mouse driver (PS/2)", mouse_ok, || { console::print(" IRQ12 packet decoder"); });
+    let net_ok = drivers::net::init();
+    bootlog::check("Network discovery", net_ok, || { console::print(" PCI NIC/Wi-Fi scan; no data path yet"); });
 
     let pmm_ok = mm::pmm::init(mmap, mb_info_addr as usize, mb_total);
     bootlog::check("Physical memory manager", pmm_ok, || {
@@ -131,6 +140,7 @@ pub extern "C" fn kmain(mb_info_addr: u64) -> ! {
     bootlog::check("libobsidian ABI", true, || { console::print(" C/Rust headers seeded (/usr/include/obsidian)"); });
     bootlog::check("Coreutils (userland src)", true, || { console::print(" /userland/coreutils + builtin bootstrap"); });
     bootlog::check("Shell (userland src)", true, || { console::print(" /userland/shell + kernel bootstrap shell"); });
+    bootlog::check("WM / desktop (M4)", true, || { console::print(" framebuffer desktop; run 'desktop'"); });
     bootlog::check("omake command", true, || { console::print(" mkdir -p style directories"); });
 
     bootlog::section("Status");
@@ -143,7 +153,7 @@ pub extern "C" fn kmain(mb_info_addr: u64) -> ! {
     framebuffer::draw_boot_banner();
     console::print_line("");
     console::print_line("Entering Obsidian shell (bootstrap; userland src in /userland).");
-    console::print_line("Type 'help'. Try: koblem list  |  drivers  |  ls /usr/share/obsidian");
+    console::print_line("Type 'help'. Try: koblem list  |  drivers  |  net  |  desktop");
     console::print_line("");
 
     shell::run();

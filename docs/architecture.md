@@ -1,58 +1,77 @@
-﻿# Obsidian OS - Architecture (Milestone 1)
+﻿# Obsidian OS Architecture
 
-## M1 Scope
-- Multi-folder repository layout
-- Windows-native build (`tools/*.ps1`)
-- GRUB Multiboot2 boot
-- 32-bit entry stub -> long mode (x86_64) trampoline
-- Rust kernel entry + C support module (FFI boundary demonstrated)
-- Linear framebuffer console (text) and basic 2D drawing primitives
-- Bootable ISO packaging for QEMU/real hardware
+Obsidian is a single-address-space x86_64 bootstrap OS: GRUB loads a Rust/C/NASM kernel into a linear framebuffer, the kernel brings up core services, then an interactive shell launches static ring3 ELF userland programs and an M4 framebuffer desktop.
 
-## Boot Flow
-1. GRUB loads `boot/obsidian-kernel.elf` via Multiboot2.
-2. GRUB provides a framebuffer tag (linear framebuffer) and boot info pointer.
-3. `boot/arch/x86_64/boot.asm` (NASM) is the Multiboot2 entry:
-   - validates Multiboot2 magic
-   - sets up a temporary stack
-   - builds minimal identity-mapped page tables (first 1 GiB using 2MiB pages)
-   - enables PAE, long mode (EFER.LME), paging
-   - jumps to 64-bit code
-4. 64-bit stub calls `kmain(mb_info_ptr)` (Rust, `extern "C"`).
-5. Rust kernel parses Multiboot2 tags, initializes framebuffer console, draws a boot banner, and enters halt loop.
+## Repository layout
 
-## Language / ABI Split
-- **ASM (NASM)**: boot and CPU mode transition (must be exact).
-- **Rust (`no_std`)**: kernel core, framebuffer console, drawing, panic handler.
-- **C (freestanding)**: low-level utility module compiled with clang targeting `x86_64-unknown-none`, linked into kernel. Demonstrates explicit C ABI boundary (`obsidian_c_*` functions).
+- `boot/` — GRUB config, Multiboot2 header, NASM entry stub, linker script
+- `kernel/` — kernel core (`arch/`, `mm/`, `interrupts/`, `sched/`, `syscall/`, `fs/`, `drivers/`), console/framebuffer, shell, process loader
+- `lib/` — `libobsidian` C/Rust ABI headers and shared support
+- `userland/` — minimal libc + crt0, shell/coreutils sources, koblem userland source
+- `gui/` — M4 software window manager/desktop source
+- `themes/` — dark/light theme definitions mirrored by the WM palette
+- `pkg/` — koblem source of truth (`pkg/src/koblem.rs`) and `.kb` source manifests
+- `ports/` — `port.toml` manifests and port frontend sources
+- `tools/` — Windows PowerShell build/userland/ports/ISO/run/test scripts
+- `iso/`, `docs/` — packaging helpers and documentation
 
-This split is intentional: Rust for safety/structure, C for predictable ABI and hardware-facing utilities where needed.
+## Boot flow
 
-## Memory Model (M1)
-- Higher-half not used yet (identity map for boot simplicity).
-- No heap allocator yet (M2).
-- Static BSS stack in boot stub.
+1. GRUB loads the kernel ELF via Multiboot2 with a linear framebuffer tag.
+2. `boot/arch/x86_64/boot.asm` validates the magic, sets up a stack, builds identity-mapped 4-level page tables for the first 4 GiB using 2 MiB huge pages, marks upper levels user-accessible, enables PAE/long mode/paging, then jumps to 64-bit code.
+3. The 64-bit stub calls Rust `kmain(mb_info_ptr)`.
+4. Rust parses Multiboot2 tags, initializes the framebuffer console, and draws the scrolling `[OK]/[FAIL]` boot checklist.
+5. Kernel services come up: GDT/TSS with ring3 segments, IDT/exceptions, PIC/PIT, keyboard/serial, PCI, mouse, network discovery, PMM, bump heap, ramfs/VFS, syscalls, ELF loader, scheduler, koblem, and the WM/desktop (on demand).
+6. `kmain` enters the bootstrap shell; `exec`/shortcut commands run ring3 ELFs, and `desktop` enters the M4 framebuffer desktop.
 
-## Framebuffer
-- GRUB provides framebuffer address, pitch, width, height, bpp.
-- Kernel supports 32bpp RGB/BGR framebuffer drawing primitives:
-  - put_pixel, fill_rect, clear
-  - 8x16 bitmap font text console with cursor/scroll
-- If framebuffer tag missing, kernel writes error to VGA text buffer (0xB8000) and halts.
+## Language / ABI split
 
-## Build/Link
-- Rust kernel compiled as staticlib for `x86_64-unknown-none` (custom target JSON).
-- C code compiled with `clang --target=x86_64-unknown-none -ffreestanding`.
-- NASM assembles boot stub to ELF64 object.
-- `ld.lld` links all objects with `boot/linker.ld` into a single ELF64 kernel.
+- **ASM (NASM)**: Multiboot2 entry, 32→64-bit transition, CS reload, ring3 switch and kernel-context restore.
+- **Rust (`no_std`)**: kernel core, drivers, VFS/ramfs, scheduler, syscalls, ELF loader, shell, package manager, WM/desktop.
+- **C (freestanding)**: low-level helpers, minimal libc/crt0, zlib core and bootstrap port frontends, linked with `ld.lld`.
 
-## Safety/Correctness Notes
-- No Rust `static mut` references; use `core::ptr` and `spin::Mutex`-style minimal locking (or single-core critical sections).
-- `unsafe` confined to: port I/O, framebuffer MMIO writes, Multiboot parsing, assembly entry.
-- All FFI functions use `extern "C"` and fixed-width types.
-- Panic handler halts CPU.
+FFI boundaries use `extern "C"` and `#[repr(C)]`; syscall arguments follow the `int 0x80` ABI. `int 0x80` returns to ring3 with IF restored on kernel-context restoration, which was required for stable port execution.
 
-## Next Milestones
-- M2: PMM/VMM/heap, IDT/PIC/APIC, timer, scheduler, syscalls, VFS, shell + `omake`
-- M3: `libobsidian`, userland loader, `koblem` package manager
-- M4: input, compositor/WM, DE, themes
+## Memory and execution model
+
+- Bootstrap paging is identity-mapped; user ELFs load at `0x1000_0000` in a static 2 MiB region with a 64 KiB user stack.
+- PMM tracks free 4 KiB pages; the kernel heap is a 1 MiB bump allocator with `sbrk`.
+- Ramfs stores small files inline and large embedded ELFs in blob storage.
+- Userland is one static ELF at a time: no per-process address spaces, `fork/wait`, mmap, or true fd/cwd isolation yet.
+- Higher-half paging and a preemptive SMP scheduler remain future work.
+
+## Framebuffer, input, and desktop
+
+- GRUB supplies framebuffer address/pitch/width/height/bpp; the kernel implements `put_pixel`, `fill_rect`, `draw_rect`, `clear`, and an 8x16 bitmap font console with scrolling.
+- PS/2 keyboard uses IRQ1 with an ASCII ring buffer plus a raw make-code queue for shortcuts; serial input is a scripted-test fallback.
+- PS/2 mouse uses IRQ12 and decodes 3-byte relative packets into position/buttons.
+- PCI uses config-space I/O at `0xCF8/0xCFC` to build a vendor/device/class table.
+- The M4 WM draws a wallpaper, top panel, dock, draggable/focusable windows with close buttons, and a software cursor. `F2`/`F3` open windows, `F4` cycles dark/light themes, and `Esc`/`F1`/`q` returns to the shell. This is a software framebuffer desktop, not a GPU-composited display server.
+
+## Networking
+
+`drivers/net.rs` uses the PCI table to report Ethernet and Wi-Fi class devices. There is no packet data path, TCP/IP, sockets, DNS, TLS, 802.11 association, firmware loading, or Wi-Fi connectivity. Consequently `curl-info` and `git-lite` are bootstrap probes, not network clients.
+
+## Packages and ports
+
+`pkg/src/koblem.rs` is the package-manager source of truth compiled into the kernel until a standalone koblem ELF exists. `koblem install -P <name>` writes embedded host-built ELFs and dependency install records into ramfs. `.kb` manifests in `pkg/packages/` plus `tools/koblem-source.ps1` provide the host-side GitHub fetch → freestanding build → stage workflow.
+
+Only zlib runs real upstream code. fastfetch, OpenSSL, curl, and git guest ELFs are native bootstrap frontends/probes with upstream ports pending.
+
+## Build/link
+
+Rust is built with nightly + `rust-src` (`-Zbuild-std`), C with clang `--target=x86_64-unknown-none-elf -ffreestanding`, NASM for assembly, and `ld.lld` with `boot/linker.ld`. The normal flow is Windows PowerShell; ISO packaging may fall back to an Arch WSL2 distro for `grub-mkrescue`.
+
+## Safety/correctness notes
+
+- `unsafe` is concentrated in port I/O, framebuffer MMIO writes, Multiboot parsing, assembly entry/switch code, ELF loading, and static driver state.
+- Legacy static state still produces Rust 2024 `static mut` reference warnings; newer code uses volatile raw pointers where practical, but a full spin/Mutex refactor is pending.
+- All FFI functions use `extern "C"` and fixed-width types; the panic handler prints a diagnostic and halts.
+
+## Remaining work
+
+- Higher-half VM, real heap allocator, preemptive SMP scheduling.
+- Full libc/POSIX process semantics and standalone koblem ELF.
+- Real upstream fastfetch/OpenSSL/curl/git ports.
+- Richer desktop: windowed userland apps, a WM protocol, polish, and GPU paths.
+- Network stack: Ethernet data path, TCP/IP, sockets/DNS/TLS, Wi-Fi firmware/association.

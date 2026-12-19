@@ -1,0 +1,16 @@
+[package]
+name = "git"
+version = "2.46.0"
+type = "source"
+source = "https://github.com/git/git/archive/refs/tags/v2.46.0.tar.gz"
+depends = "zlib,openssl,curl"
+note = "Upstream source is cached by koblem-source.ps1; current guest ELF is git-lite"
+
+[build]
+tool = "tools/build-userland.ps1"
+filter = "git"
+method = "git-lite bootstrap (init/status/version; clone pending)"
+
+[install]
+binary = "/bin/git-lite"
+target = "build/userland/git-lite.elf"

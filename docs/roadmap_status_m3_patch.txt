@@ -1,33 +1,26 @@
-## Milestone 1 - Bootable Foundation (this repo state target)
-- [x] Real multi-folder OS layout
-- [x] Windows-native PowerShell build scripts
-- [x] GRUB Multiboot2 boot path
-- [x] x86_64 long-mode entry stub
-- [x] Rust kernel + C ABI helper linked together
-- [x] Linear framebuffer console + basic drawing
-- [x] Bootable ISO generation
+Status note — superseded
+=========================
 
-## Milestone 2 - Core Kernel
-- [x] Physical memory manager (bootstrap bitmap / freelist seed)
-- [x] Virtual memory manager (identity-mapped bootstrap page tables; higher-half WIP)
-- [x] Kernel heap allocator (bump allocator + sbrk)
-- [x] GDT/IDT, exceptions, IRQs
-- [x] Timer + scheduler foundation (PIT + cooperative round-robin)
-- [x] Syscall interface (int 0x80 bootstrap ABI)
-- [x] VFS + ramfs/initramfs
-- [x] Shell command: `omake <path>`
-- [x] Boot diagnostics checklist (`[OK]/[FAIL]`) with driver/service status
+This file is kept only for compatibility. The authoritative, up-to-date
+milestone checklist is docs/roadmap.md. The old unchecked M3 list below was
+stale and has been removed; M3 is now validated end-to-end in QEMU.
 
-## Milestone 3 - Userland & Packages
-- [x] `libobsidian` (Rust + C API bootstrap stubs)
-- [~] Userland shell/coreutils/koblem source trees in place (running via kernel bootstrap until ELF loader is ready)
-- [ ] ELF userland loader / process model
-- [ ] Coreutils fully running in userland
-- [ ] `koblem` package manager as real userland binary (`sudo koblem install -P fastfetch`)
+M3 validation summary:
+- rustup nightly + rust-src, clang/ld.lld, NASM, QEMU; ISO via tools/iso.ps1.
+- Boot reaches the scrolling [OK]/[FAIL] checklist and the obsidian:/$ shell.
+- koblem install -P <name> installs metadata + embedded host-built ELFs into ramfs.
+- tools/test-qemu.ps1 installs and executes all five port ELFs:
+  zlib -> /bin/zlib-test (real upstream zlib 1.3.1 core; round-trip OK),
+  fastfetch -> /bin/fastfetch.elf (native bootstrap frontend),
+  openssl -> /bin/openssl-info (ABI probe),
+  curl -> /bin/curl-info (ABI probe; no sockets/DNS/TCP/TLS),
+  git -> /bin/git-lite (git-lite bootstrap; network clone pending).
+- koblem source of truth remains pkg/src/koblem.rs compiled into the kernel
+  until a standalone koblem ELF runtime exists.
 
-## Milestone 4 - GUI / DE
-- [ ] Keyboard/mouse drivers (full input stack)
-- [ ] Compositor + window manager
-- [ ] Desktop environment (taskbar/panel/launcher)
-- [ ] Switchable Windows-like and Linux-like themes
-- [ ] Polished ISO
+M4 is in progress: PS/2 mouse/IRQ12 decoder, real PCI config-space enumeration,
+network/Wi-Fi PCI discovery scaffolding, and framebuffer WM/desktop foundations.
+No TCP/IP, sockets, DNS, TLS, 802.11 association, firmware loading, or Wi-Fi
+support is claimed.
+
+See: docs/roadmap.md, docs/ports/PORTS_STATUS.md, docs/installation.md.

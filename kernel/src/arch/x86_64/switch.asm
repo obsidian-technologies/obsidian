@@ -58,5 +58,8 @@ obsidian_restore_kernel:
     mov r14, [rdi + 48]
     mov r15, [rdi + 56]
     mov rsp, [rdi + 0]
+    ; int 0x80 entered through an interrupt gate, which cleared IF. The abandoned
+    ; interrupt frame held the user RFLAGS, so restore kernel interrupts here.
+    sti
     push qword [rdi + 8]
     ret

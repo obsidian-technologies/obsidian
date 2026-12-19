@@ -57,5 +57,5 @@ if ($Fetch -and $src) {
   Write-Host "[ports] Cached at: $out" -ForegroundColor Green
 }
 
-Write-Host "[ports] Build execution is scaffolded only (no full Obsidian libc/sysroot/runtime yet)." -ForegroundColor Yellow
-Write-Host "[ports] Prereqs still required for real binaries: ring3 ELF loader, process/fd syscalls, libc/crt0/sysroot, networking stack (for curl/git)." -ForegroundColor Yellow
+Write-Host "[ports] Source cache only. Use tools/koblem-source.ps1 -Name <name> -Fetch -Build -Install for a .kb-driven build." -ForegroundColor Cyan
+Write-Host "[ports] zlib uses real upstream core sources. fastfetch/openssl/curl/git guest ELFs are bootstrap frontends; upstream ports still pending." -ForegroundColor Yellow

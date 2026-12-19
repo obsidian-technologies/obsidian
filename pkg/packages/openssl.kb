@@ -1,0 +1,16 @@
+[package]
+name = "openssl"
+version = "3.3.1"
+type = "source"
+source = "https://github.com/openssl/openssl/releases/download/openssl-3.3.1/openssl-3.3.1.tar.gz"
+depends = "zlib"
+note = "Upstream source is cached by koblem-source.ps1; current guest ELF is a bootstrap ABI probe"
+
+[build]
+tool = "tools/build-userland.ps1"
+filter = "openssl"
+method = "bootstrap info frontend (upstream port pending: entropy/time/sockets)"
+
+[install]
+binary = "/bin/openssl-info"
+target = "build/userland/openssl-info.elf"

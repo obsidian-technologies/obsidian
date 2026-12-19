@@ -30,6 +30,13 @@ pub struct PortBinary {
     pub note: &'static str,
 }
 
+#[derive(Clone, Copy)]
+pub struct KbPackage {
+    pub name: &'static str,
+    pub version: &'static str,
+    pub manifest: &'static str,
+}
+
 // Built by tools/build-userland.ps1 before the kernel is compiled.
 // Koblem writes these ELF images into ramfs on `install -P`.
 pub static PORT_BINARIES: &[PortBinary] = &[
@@ -38,6 +45,16 @@ pub static PORT_BINARIES: &[PortBinary] = &[
     PortBinary { name: "openssl", path: "/bin/openssl-info", bytes: include_bytes!("../../build/userland/openssl-info.elf"), note: "bootstrap ABI probe" },
     PortBinary { name: "curl", path: "/bin/curl-info", bytes: include_bytes!("../../build/userland/curl-info.elf"), note: "bootstrap ABI probe" },
     PortBinary { name: "git", path: "/bin/git-lite", bytes: include_bytes!("../../build/userland/git-lite.elf"), note: "git-lite bootstrap commands" },
+];
+
+// `.kb` source-package records. Host tool tools/koblem-source.ps1 reads the
+// same files to fetch GitHub sources and build freestanding Obsidian ELFs.
+pub static KB_PACKAGES: &[KbPackage] = &[
+    KbPackage { name: "zlib", version: "1.3.1", manifest: include_str!("../packages/zlib.kb") },
+    KbPackage { name: "fastfetch", version: "2.0.0", manifest: include_str!("../packages/fastfetch.kb") },
+    KbPackage { name: "openssl", version: "3.3.1", manifest: include_str!("../packages/openssl.kb") },
+    KbPackage { name: "curl", version: "8.9.1", manifest: include_str!("../packages/curl.kb") },
+    KbPackage { name: "git", version: "2.46.0", manifest: include_str!("../packages/git.kb") },
 ];
 
 pub const PORTS: &[Port] = &[
@@ -74,14 +91,18 @@ pub const PKGS: &[Pkg] = &[
         ("/usr/share/koblem/README", "Koblem v0.3.0 bootstrap. Source: /pkg/src/koblem.rs and /userland/koblem/main.rs\n"),
         ("/bin/koblem", "userland:/userland/koblem/main.rs\n"),
     ]},
-    Pkg { name: "drivers", version: "0.1.0", desc: "Kernel driver manifests (PS/2, framebuffer, serial, pci stubs)", files: &[
-        ("/usr/share/obsidian/drivers.txt", "Drivers: ps2-keyboard, serial-com1, framebuffer, pit, pic, pci(stub), mouse(stub)\n"),
+    Pkg { name: "drivers", version: "0.2.0", desc: "Kernel driver registry (PS/2, framebuffer, serial, PCI, mouse, net discovery)", files: &[
+        ("/usr/share/obsidian/drivers.txt", "Drivers: ps2-keyboard, serial-com1, framebuffer, pit, pic, pci(ok), mouse(ok), net(discovery-only)\n"),
     ]},
     Pkg { name: "gfx", version: "0.1.0", desc: "Framebuffer/gfx primitives", files: &[
         ("/usr/share/obsidian/gfx.txt", "Framebuffer is real (Multiboot2 linear FB). Use gfxinfo/gfxdemo in shell.\n"),
     ]},
-    Pkg { name: "wm", version: "0.0.1", desc: "Compositor/WM placeholder (M4)", files: &[
-        ("/usr/share/obsidian/wm.txt", "Window manager/compositor not implemented yet (planned M4).\n"),
+    Pkg { name: "wm", version: "0.4.0", desc: "Framebuffer WM/desktop (M4: panels, windows, dock, mouse drag, themes)", files: &[
+        ("/usr/share/obsidian/wm.txt", "WM: software framebuffer desktop. Shell command 'desktop' or 'wm'. Esc/F1/q exits.\n"),
+        ("/usr/share/obsidian/keys.txt", "Mouse: drag title bars, click dock (W/S/P), click X to close.\nKeys: F2 System, F3 Ports, F4 cycle theme, Esc/F1 exit.\n"),
+    ]},
+    Pkg { name: "theme", version: "0.1.0", desc: "Desktop theme seeds (dark + light)", files: &[
+        ("/usr/share/obsidian/theme.txt", "Themes: obsidian-dark (default), obsidian-light. Toggle with F4 in desktop.\n"),
     ]},
     // Port metadata packages (installable manifests; actual binaries require cross-compiled runtime)
     Pkg { name: "zlib", version: "1.3.1", desc: "zlib compression library (port manifest)", files: &[
@@ -113,6 +134,7 @@ pub fn bootstrap() -> bool {
     let _ = ramfs::mkdir_p(0, b"/usr/share/obsidian");
     let _ = ramfs::mkdir_p(0, b"/usr/share/obsidian/ports");
     let _ = ramfs::mkdir_p(0, b"/usr/share/koblem/ports");
+    let _ = ramfs::mkdir_p(0, b"/usr/share/koblem/packages");
     let _ = ramfs::mkdir_p(0, b"/usr/include/obsidian");
     let _ = ramfs::mkdir_p(0, b"/usr/lib");
     let _ = ramfs::mkdir_p(0, b"/bin");
@@ -122,8 +144,25 @@ pub fn bootstrap() -> bool {
     let _ = install_silent("coreutils");
     let _ = install_silent("shell");
     let _ = install_silent("koblem");
+    let _ = install_silent("wm");
+    let _ = install_silent("theme");
     let _ = sync_port_manifests();
+    let _ = sync_kb_manifests();
     true
+}
+
+fn sync_kb_manifests() -> bool {
+    let mut ok = true;
+    for kb in KB_PACKAGES {
+        let mut path = [0u8; 96];
+        let prefix = b"/usr/share/koblem/packages/";
+        path[..prefix.len()].copy_from_slice(prefix);
+        let mut n = prefix.len();
+        for &b in kb.name.as_bytes() { if n < path.len() { path[n] = b; n += 1; } }
+        for &b in b".kb" { if n < path.len() { path[n] = b; n += 1; } }
+        if ramfs::write_path(0, &path[..n], kb.manifest.as_bytes()).is_err() { ok = false; }
+    }
+    ok
 }
 
 fn sync_port_manifests() -> bool {
@@ -156,7 +195,13 @@ pub fn run(_cwd: usize, args: &[u8]) {
         b"search" => search(rest),
         b"remove" => remove_cmd(rest),
         b"ports" => ports(),
-        b"sync" => { if sync_port_manifests() { console::print_line("[ok] port manifests synced to /usr/share/koblem/ports"); } else { console::print_line("koblem: sync failed"); } }
+        b"source" => source_cmd(rest),
+        b"sync" => {
+            let a = sync_port_manifests();
+            let b = sync_kb_manifests();
+            if a && b { console::print_line("[ok] manifests synced to /usr/share/koblem/{ports,packages}"); }
+            else { console::print_line("koblem: sync partially failed"); }
+        }
         b"deps" => deps(rest),
         _ => { console::print("koblem: unknown command '"); print_bytes(sub); console::print_line("'. Try: koblem help"); }
     }
@@ -170,6 +215,7 @@ fn help() {
     console::print_line("  koblem info <name>          Show package details");
     console::print_line("  koblem install <name>       Install package into ramfs");
     console::print_line("  koblem install -P <name>    Install port metadata + embedded ELF (with deps)");
+    console::print_line("  koblem source <name>        Install .kb source manifest into ramfs");
     console::print_line("  koblem remove <name>        Remove install record (bootstrap mode)");
     console::print_line("  koblem installed            Show installed package records");
     console::print_line("  koblem ports                Show third-party port manifests");
@@ -185,6 +231,7 @@ fn status() {
     console::print_line("install db: /var/lib/koblem/installed");
     console::print_line("ports: zlib, fastfetch, openssl, curl, git (manifests tracked)");
     console::print_line("note: 'install -P' writes host-cross-compiled ELF images into ramfs; exec them from the shell.");
+    console::print_line(".kb source packages: tools/koblem-source.ps1 -Name <name> -Fetch -Build -Install");
 }
 
 fn list() {
@@ -213,6 +260,29 @@ fn ports() {
         }
     }
     console::print_line("Run with: exec /bin/zlib-test  |  exec /bin/git-lite --version");
+}
+
+fn source_cmd(args: &[u8]) {
+    let (name, _) = split_first(args);
+    if name.is_empty() { console::print_line("usage: koblem source <name>"); return; }
+    let Some(kb) = KB_PACKAGES.iter().find(|k| k.name.as_bytes() == name) else {
+        console::print_line("koblem: no .kb package with that name"); return;
+    };
+    let _ = ramfs::mkdir_p(0, b"/usr/share/koblem/packages");
+    let mut path = [0u8; 96];
+    let prefix = b"/usr/share/koblem/packages/";
+    path[..prefix.len()].copy_from_slice(prefix);
+    let mut n = prefix.len();
+    for &b in kb.name.as_bytes() { if n < path.len() { path[n] = b; n += 1; } }
+    for &b in b".kb" { if n < path.len() { path[n] = b; n += 1; } }
+    match ramfs::write_path(0, &path[..n], kb.manifest.as_bytes()) {
+        Ok(_) => {
+            console::print("[ok] installed "); print_bytes(&path[..n]); console::print_line("");
+            console::print_line("host build: powershell -ExecutionPolicy Bypass -File .\\tools\\koblem-source.ps1 -Name ");
+            print_bytes(name); console::print_line(" -Fetch -Build -Install");
+        }
+        Err(_) => console::print_line("koblem: .kb manifest install failed"),
+    }
 }
 
 fn deps(args: &[u8]) {
@@ -267,6 +337,10 @@ fn info(args: &[u8]) {
 
 fn install_cmd(args: &[u8]) {
     let (name, rest) = split_first(args);
+    if name == b"-S" || name == b"--source" {
+        source_cmd(rest);
+        return;
+    }
     let actual = if name == b"-P" || name == b"--port" { let (n, _) = split_first(rest); n } else { name };
     if actual.is_empty() { console::print_line("usage: koblem install [-P] <name>"); return; }
     let name_str = match core::str::from_utf8(actual) { Ok(s) => s, Err(_) => { console::print_line("koblem: bad name"); return; } };
@@ -279,7 +353,7 @@ fn install_cmd(args: &[u8]) {
         console::print("[ok] installed "); console::print(p.name); console::print(" "); console::print_line(p.version);
         if is_port(name_str) {
             if install_port_binary(name_str, 0) {
-                console::print_line("note: dependencies and ELF binaries installed; use 'exec /bin/<binary>'.");
+                console::print_line("note: dependency records + ELF binaries installed; use 'exec /bin/<binary>'.");
             } else {
                 console::print_line("warning: package metadata installed but ELF install failed (ramfs/blob capacity).");
             }
@@ -297,7 +371,10 @@ fn install_port_binary(name: &str, depth: usize) -> bool {
         if port.depends != "-" {
             for dep in port.depends.split(',') {
                 let dep = dep.trim();
-                if !dep.is_empty() && !install_port_binary(dep, depth + 1) { return false; }
+                if !dep.is_empty() {
+                    let _ = install_silent(dep);
+                    if !install_port_binary(dep, depth + 1) { return false; }
+                }
             }
         }
     }

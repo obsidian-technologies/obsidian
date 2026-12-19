@@ -1,0 +1,18 @@
+koblem install -P zlib
+zlib-test
+koblem ports
+koblem install -P fastfetch
+fastfetch.elf
+koblem install -P openssl
+openssl-info
+koblem install -P curl
+curl-info
+koblem install -P git
+git-lite --version
+git-lite init
+git-lite status
+pci
+net
+koblem source zlib
+desktop
+q

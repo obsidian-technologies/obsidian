@@ -46,6 +46,22 @@ pub fn init() -> bool {
     true
 }
 
+/// Unmask a single PIC IRQ without disturbing the others.
+pub fn unmask(irq: u8) {
+    unsafe {
+        if irq < 8 {
+            let mask = inb(PIC1_DATA) & !(1 << irq);
+            outb(PIC1_DATA, mask);
+        } else if irq < 16 {
+            let mask = inb(PIC2_DATA) & !(1 << (irq - 8));
+            outb(PIC2_DATA, mask);
+            // Ensure the master cascade (IRQ2) is not masked.
+            let master = inb(PIC1_DATA) & !(1 << 2);
+            outb(PIC1_DATA, master);
+        }
+    }
+}
+
 #[allow(dead_code)]
 pub fn end_of_interrupt(irq: u8) {
     unsafe {

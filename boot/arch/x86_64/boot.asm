@@ -70,29 +70,29 @@ _start:
     ; Build identity-mapped page tables for the first 4 GiB using 2 MiB pages.
     ; PML4[0] -> PDPT
     mov eax, pdpt_table
-    or eax, 0x3                  ; present + writable
+    or eax, 0x7                  ; present + writable + user
     mov [pml4_table + 0], eax
     mov dword [pml4_table + 4], 0
     ; Zero the rest of PML4[0] high dword was done by BSS zeroing; other entries remain 0.
 
     ; PDPT[0..3] -> pd_table_0..3
     mov eax, pd_table_0
-    or eax, 0x3
+    or eax, 0x7                  ; present + writable + user
     mov [pdpt_table + 0], eax
     mov dword [pdpt_table + 4], 0
 
     mov eax, pd_table_1
-    or eax, 0x3
+    or eax, 0x7                  ; present + writable + user
     mov [pdpt_table + 8], eax
     mov dword [pdpt_table + 12], 0
 
     mov eax, pd_table_2
-    or eax, 0x3
+    or eax, 0x7                  ; present + writable + user
     mov [pdpt_table + 16], eax
     mov dword [pdpt_table + 20], 0
 
     mov eax, pd_table_3
-    or eax, 0x3
+    or eax, 0x7                  ; present + writable + user
     mov [pdpt_table + 24], eax
     mov dword [pdpt_table + 28], 0
 

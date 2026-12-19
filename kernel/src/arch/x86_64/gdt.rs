@@ -4,8 +4,6 @@
 
 use core::mem::size_of;
 
-use crate::console;
-
 #[repr(C, packed)]
 #[derive(Clone, Copy)]
 struct GdtPtr {
@@ -98,34 +96,27 @@ pub fn init() -> bool {
             limit: (size_of::<Gdt>() - 1) as u16,
             base: core::ptr::addr_of!(GDT) as u64,
         };
-        console::print_line("gdt: descriptors built");
         core::arch::asm!(
             "lgdt [{0}]",
             in(reg) &ptr,
             options(readonly, nostack, preserves_flags)
         );
-        console::print_line("gdt: lgdt done");
 
-        core::arch::asm!(
-            "mov ds, {0:x}",
-            "mov es, {0:x}",
-            "mov ss, {0:x}",
-            "mov fs, {0:x}",
-            "mov gs, {0:x}",
-            in(reg) KERNEL_DS,
-            options(nostack, preserves_flags)
-        );
-        console::print_line("gdt: data segments loaded");
+        // Load each data segment explicitly; hidden descriptor caches must be
+        // refreshed after LGDT before any user transition.
+        core::arch::asm!("mov ds, {0:x}", in(reg) KERNEL_DS, options(nostack, preserves_flags));
+        core::arch::asm!("mov es, {0:x}", in(reg) KERNEL_DS, options(nostack, preserves_flags));
+        core::arch::asm!("mov ss, {0:x}", in(reg) KERNEL_DS, options(nostack, preserves_flags));
+        core::arch::asm!("mov fs, {0:x}", in(reg) KERNEL_DS, options(nostack, preserves_flags));
+        core::arch::asm!("mov gs, {0:x}", in(reg) KERNEL_DS, options(nostack, preserves_flags));
 
         obsidian_reload_cs();
-        console::print_line("gdt: cs reloaded");
 
         core::arch::asm!(
             "ltr {0:x}",
             in(reg) TSS_SELECTOR,
             options(nostack, preserves_flags)
         );
-        console::print_line("gdt: ltr done");
     }
     true
 }

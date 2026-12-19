@@ -1,0 +1,16 @@
+[package]
+name = "zlib"
+version = "1.3.1"
+type = "source"
+source = "https://github.com/madler/zlib/releases/download/v1.3.1/zlib-1.3.1.tar.gz"
+depends = ""
+note = "Real upstream zlib 1.3.1 core (deflate/inflate) cross-compiled with clang + ld.lld"
+
+[build]
+tool = "tools/build-userland.ps1"
+filter = "zlib"
+method = "freestanding C sources + crt0 + libobsidian libc"
+
+[install]
+binary = "/bin/zlib-test"
+target = "build/userland/zlib-test.elf"

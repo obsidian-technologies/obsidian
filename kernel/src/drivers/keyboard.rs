@@ -4,10 +4,14 @@
 use core::ptr::{read_volatile, write_volatile};
 
 const BUF_SIZE: usize = 256;
+const RAW_BUF_SIZE: usize = 64;
 
 static mut BUF: [u8; BUF_SIZE] = [0; BUF_SIZE];
 static mut HEAD: usize = 0;
 static mut TAIL: usize = 0;
+static mut RAW_BUF: [u8; RAW_BUF_SIZE] = [0; RAW_BUF_SIZE];
+static mut RAW_HEAD: usize = 0;
+static mut RAW_TAIL: usize = 0;
 static mut SHIFT: bool = false;
 static mut CAPS: bool = false;
 static mut EXTENDED: bool = false;
@@ -26,8 +30,11 @@ pub fn init() {
 pub fn push_scancode(sc: u8) {
     // Called from IRQ handler; keep it simple and non-blocking.
     unsafe {
+        // Keep raw make codes for UI shortcuts (Esc, F-keys). ASCII consumers
+        // use the separate decoded ring below.
+        if sc & 0x80 == 0 { push_raw(sc); }
         if sc == 0xE0 { EXTENDED = true; return; }
-        if EXTENDED { EXTENDED = false; /* ignore extended keys for now */ return; }
+        if EXTENDED { EXTENDED = false; /* ignore for ASCII; raw queue keeps it */ return; }
 
         match sc {
             0x2A | 0x36 => { SHIFT = true; return; }
@@ -62,6 +69,39 @@ pub fn pop_char() -> Option<u8> {
 
 pub fn has_char() -> bool {
     crate::arch::x86_64::without_interrupts(|| unsafe { read_volatile(&HEAD) != read_volatile(&TAIL) })
+}
+
+unsafe fn push_raw(sc: u8) {
+    let head_ptr = core::ptr::addr_of!(RAW_HEAD);
+    let tail_ptr = core::ptr::addr_of!(RAW_TAIL);
+    let head = read_volatile(head_ptr);
+    let tail = read_volatile(tail_ptr);
+    let next = (head + 1) % RAW_BUF_SIZE;
+    if next != tail {
+        let buf_ptr = core::ptr::addr_of_mut!(RAW_BUF);
+        write_volatile((*buf_ptr).as_mut_ptr().add(head), sc);
+        write_volatile(core::ptr::addr_of_mut!(RAW_HEAD), next);
+    }
+}
+
+/// Inject a raw make code (used by serial-driven UI tests).
+pub fn inject_raw(sc: u8) {
+    unsafe { push_raw(sc) }
+}
+
+/// Raw PS/2 make-code queue for window-manager shortcuts.
+pub fn pop_raw_scancode() -> Option<u8> {
+    crate::arch::x86_64::without_interrupts(|| unsafe {
+        let head_ptr = core::ptr::addr_of!(RAW_HEAD);
+        let tail_ptr = core::ptr::addr_of!(RAW_TAIL);
+        let head = read_volatile(head_ptr);
+        let tail = read_volatile(tail_ptr);
+        if head == tail { return None; }
+        let buf_ptr = core::ptr::addr_of!(RAW_BUF);
+        let sc = read_volatile((*buf_ptr).as_ptr().add(tail));
+        write_volatile(core::ptr::addr_of_mut!(RAW_TAIL), (tail + 1) % RAW_BUF_SIZE);
+        Some(sc)
+    })
 }
 
 fn scancode_to_ascii(sc: u8, upper: bool) -> Option<u8> {

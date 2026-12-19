@@ -1,0 +1,16 @@
+[package]
+name = "curl"
+version = "8.9.1"
+type = "source"
+source = "https://github.com/curl/curl/releases/download/curl-8_9_1/curl-8.9.1.tar.gz"
+depends = "zlib,openssl"
+note = "Upstream source is cached by koblem-source.ps1; current guest ELF is a bootstrap ABI probe"
+
+[build]
+tool = "tools/build-userland.ps1"
+filter = "curl"
+method = "bootstrap info frontend (upstream port pending: sockets/DNS/TLS)"
+
+[install]
+binary = "/bin/curl-info"
+target = "build/userland/curl-info.elf"

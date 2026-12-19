@@ -1,4 +1,6 @@
-param()
+param(
+    [string]$Only = ""
+)
 
 $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $PSScriptRoot
@@ -17,6 +19,10 @@ $zlibInclude = Join-Path $root "build/ports/include/zlib"
 
 New-Item -ItemType Directory -Force -Path $outDir, $objDir, $portsSrc, $zlibInclude | Out-Null
 
+function Wanted([string]$name) {
+    return ($Only -eq "" -or $Only -eq $name)
+}
+
 & (Join-Path $root "tools/sysroot.ps1") | Out-Host
 
 function Invoke-Clang([string[]]$CommandArgs) {
@@ -30,20 +36,22 @@ function Invoke-Lld([string[]]$CommandArgs) {
 }
 
 # --- upstream zlib source cache/extract ---
-if (-not (Test-Path $zlibArchive)) {
-    Write-Host "[userland] Fetching upstream zlib..." -ForegroundColor Cyan
-    & (Join-Path $root "tools/ports.ps1") -Name zlib -Fetch | Out-Host
-    if ($LASTEXITCODE -ne 0) { throw "zlib fetch failed" }
-}
-if (-not (Test-Path $zlibSrc)) {
-    Write-Host "[userland] Extracting upstream zlib..." -ForegroundColor Cyan
-    & tar -xzf $zlibArchive -C $portsSrc
-    if ($LASTEXITCODE -ne 0) { throw "zlib extract failed" }
-}
+if (Wanted "zlib") {
+    if (-not (Test-Path $zlibArchive)) {
+        Write-Host "[userland] Fetching upstream zlib..." -ForegroundColor Cyan
+        & (Join-Path $root "tools/ports.ps1") -Name zlib -Fetch | Out-Host
+        if ($LASTEXITCODE -ne 0) { throw "zlib fetch failed" }
+    }
+    if (-not (Test-Path $zlibSrc)) {
+        Write-Host "[userland] Extracting upstream zlib..." -ForegroundColor Cyan
+        & tar -xzf $zlibArchive -C $portsSrc
+        if ($LASTEXITCODE -ne 0) { throw "zlib extract failed" }
+    }
 
-Copy-Item -Force (Join-Path $root "lib/obsidian.h") (Join-Path $include "obsidian.h")
-Copy-Item -Force (Join-Path $zlibSrc "zlib.h") (Join-Path $zlibInclude "zlib.h")
-Copy-Item -Force (Join-Path $zlibSrc "zconf.h.in") (Join-Path $zlibInclude "zconf.h")
+    Copy-Item -Force (Join-Path $root "lib/obsidian.h") (Join-Path $include "obsidian.h")
+    Copy-Item -Force (Join-Path $zlibSrc "zlib.h") (Join-Path $zlibInclude "zlib.h")
+    Copy-Item -Force (Join-Path $zlibSrc "zconf.h.in") (Join-Path $zlibInclude "zconf.h")
+}
 
 $common = @(
     "--target=x86_64-unknown-none-elf",
@@ -87,23 +95,35 @@ function Build-UserElf {
     Write-Host ("[userland]   {0} ({1} bytes)" -f $elf, (Get-Item $elf).Length) -ForegroundColor DarkGray
 }
 
-Build-UserElf -Name "hello" -Sources @((Join-Path $root "userland/hello.c"))
+if (Wanted "hello") {
+    Build-UserElf -Name "hello" -Sources @((Join-Path $root "userland/hello.c"))
+}
 
-$zlibCore = @(
-    "adler32.c", "compress.c", "crc32.c", "deflate.c",
-    "infback.c", "inffast.c", "inflate.c", "inftrees.c",
-    "trees.c", "uncompr.c", "zutil.c"
-) | ForEach-Object { Join-Path $zlibSrc $_ }
+if (Wanted "zlib") {
+    $zlibCore = @(
+        "adler32.c", "compress.c", "crc32.c", "deflate.c",
+        "infback.c", "inffast.c", "inflate.c", "inftrees.c",
+        "trees.c", "uncompr.c", "zutil.c"
+    ) | ForEach-Object { Join-Path $zlibSrc $_ }
 
-Build-UserElf -Name "zlib-test" `
-    -Sources (@((Join-Path $root "ports/zlib/src/main.c")) + $zlibCore) `
-    -ExtraInclude @($zlibInclude, $zlibSrc) `
-    -Defines @("-DSTDC=1", "-DHAVE_STDARG_H=1", "-DZ_U4=unsigned int")
+    Build-UserElf -Name "zlib-test" `
+        -Sources (@((Join-Path $root "ports/zlib/src/main.c")) + $zlibCore) `
+        -ExtraInclude @($zlibInclude, $zlibSrc) `
+        -Defines @("-DSTDC=1", "-DHAVE_STDARG_H=1", "-DZ_U4=unsigned int")
+}
 
-Build-UserElf -Name "fastfetch" -Sources @((Join-Path $root "ports/fastfetch/src/main.c"))
-Build-UserElf -Name "openssl-info" -Sources @((Join-Path $root "ports/openssl/src/main.c"))
-Build-UserElf -Name "curl-info" -Sources @((Join-Path $root "ports/curl/src/main.c"))
-Build-UserElf -Name "git-lite" -Sources @((Join-Path $root "ports/git/src/main.c"))
+if (Wanted "fastfetch") {
+    Build-UserElf -Name "fastfetch" -Sources @((Join-Path $root "ports/fastfetch/src/main.c"))
+}
+if (Wanted "openssl") {
+    Build-UserElf -Name "openssl-info" -Sources @((Join-Path $root "ports/openssl/src/main.c"))
+}
+if (Wanted "curl") {
+    Build-UserElf -Name "curl-info" -Sources @((Join-Path $root "ports/curl/src/main.c"))
+}
+if (Wanted "git") {
+    Build-UserElf -Name "git-lite" -Sources @((Join-Path $root "ports/git/src/main.c"))
+}
 
 $manifest = @"
 ObsidianOS userland/ports build manifest

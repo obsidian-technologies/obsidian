@@ -100,6 +100,10 @@ pub extern "C" fn obsidian_exception_handler(frame: &mut InterruptFrame) {
                 let sc = unsafe { inb(0x60) };
                 crate::drivers::keyboard::push_scancode(sc);
             }
+            44 => {
+                let b = unsafe { inb(0x60) };
+                crate::drivers::mouse::push_byte(b);
+            }
             _ => {}
         }
         unsafe {
